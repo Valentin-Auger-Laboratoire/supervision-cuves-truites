@@ -1,56 +1,56 @@
-# Brochage et comportement exact / Pin mapping and exact behaviour
+# Pin mapping and exact behaviour
 
-Sources :
-- `code/arduino/supervision_cuve/supervision_cuve.ino` (mars 2023, transcrit depuis les captures, non modifié) ;
-- `code/processing/interface_bassin/interface_bassin.pde` (février 2023).
+Sources:
+- `code/arduino/supervision_cuve/supervision_cuve.ino` (March 2023, transcribed from the screenshots, unchanged);
+- `code/processing/interface_bassin/interface_bassin.pde` (February 2023).
 
-## Brochage (cuve 1, la seule câblée)
+## Pin mapping (tank 1, the only one wired)
 
-| Broche Arduino | Composant | Rôle | Dans le code |
+| Arduino pin | Component | Role | In the code |
 |---|---|---|---|
-| A0 | Capteur de température Grove (thermistance NTC 100 kΩ, B = 4275) | Température de l'eau | `pinTempSensor = A0` |
-| D4 | Télémètre à ultrasons Grove (SIG, 1 fil) | Distance capteur → surface de l'eau | `Ultrasonic ultrasonic(4)` |
-| A1 | Capteur de turbidité analogique (sortie 0 à 5 V) | Turbidité de l'eau | `analogRead(A1)` |
-| D2 | Électrovanne, via un relais | Remplissage de la cuve | `Electrovanne = 2`, réglée en sortie mais **jamais commandée** |
-| USB | PC (Processing) | Liaison série à 9600 bauds | `Serial.begin(9600)` |
+| A0 | Grove temperature sensor (100 kΩ NTC thermistor, B = 4275) | Water temperature | `pinTempSensor = A0` |
+| D4 | Grove ultrasonic ranger (SIG, single wire) | Distance from sensor to water surface | `Ultrasonic ultrasonic(4)` |
+| A1 | Analog turbidity sensor (0 to 5 V output) | Water turbidity | `analogRead(A1)` |
+| D2 | Solenoid valve, through a relay | Tank refilling | `Electrovanne = 2`, set as output but **never driven** |
+| USB | PC (Processing) | Serial link at 9600 baud | `Serial.begin(9600)` |
 
-## Comportement exact du programme Arduino
+## Exact behaviour of the Arduino program
 
-| Élément | Valeur |
+| Item | Value |
 |---|---|
-| Période de la boucle | **pas de `delay`** : la boucle tourne aussi vite que possible. L'envoi série (≈ 20 caractères à 9600 bauds, soit ≈ 20 ms) et la mesure ultrason fixent le rythme, donc environ **25 à 40 ms par trame**. Sans écho, l'attente de l'ultrason peut monter jusqu'au délai maximal de `pulseIn` de la bibliothèque |
-| Trame envoyée | `température,remplissage,turbidité\r\n`, chaque nombre avec **2 décimales** (`Serial.print(float)`). Exemple : `18.42,99.60,1.95\r\n` |
-| Ordre des valeurs | 1. température (°C), 2. taux de remplissage (%), 3. turbidité (NTU) |
-| Température | `R = R0·(1023/a − 1)`, puis `T = 1 / (ln(R/R0)/B + 1/298,15) − 273,15`. Si `a = 0` (capteur débranché) ou `a = 1023`, la formule donne −273,15 °C |
-| Remplissage | `(2000 − d)·100 / 2000`, avec d en cm. 2000 cm = 20 m : pour d = 10 cm, on obtient 99,5 % |
-| Écho ultrason nul | `MeasureInCentimeters()` renvoie **0**, donc le remplissage vaut **100,00 %** |
-| Turbidité | `V = analogRead(A1)·5/1024`, puis `NTU = −1120,4·V² + 5742,3·V − 4352,9`. Formule valable environ pour 2,5 V ≤ V ≤ 4,2 V : à 5 V, elle donne −3 651 ; à 0 V, −4 352,9 ; environ 1 800 à la fois vers 3,6 V et vers 1,52 V (la parabole prend deux fois cette valeur) |
-| Électrovanne | broche D2 en sortie, **jamais mise à HIGH ou LOW** : la règle « niveau < 80 % → ouvrir » de l'algorigramme n'est pas codée |
+| Loop period | **no `delay`**: the loop runs as fast as possible. Serial sending (≈ 20 characters at 9600 baud, i.e. ≈ 20 ms) and the ultrasonic measurement set the pace, so about **25 to 40 ms per frame**. Without an echo, the ultrasonic wait can reach the library's maximum `pulseIn` timeout |
+| Frame sent | `temperature,fill,turbidity\r\n`, each number with **2 decimals** (`Serial.print(float)`). Example: `18.42,99.60,1.95\r\n` |
+| Order of values | 1. temperature (°C), 2. fill level (%), 3. turbidity (NTU) |
+| Temperature | `R = R0·(1023/a − 1)`, then `T = 1 / (ln(R/R0)/B + 1/298.15) − 273.15`. If `a = 0` (sensor unplugged) or `a = 1023`, the formula gives −273.15 °C |
+| Fill level | `(2000 − d)·100 / 2000`, with d in cm. 2000 cm = 20 m: for d = 10 cm, the result is 99.5 % |
+| No ultrasonic echo | `MeasureInCentimeters()` returns **0**, so the fill level is **100.00 %** |
+| Turbidity | `V = analogRead(A1)·5/1024`, then `NTU = −1120.4·V² + 5742.3·V − 4352.9`. Formula valid for about 2.5 V ≤ V ≤ 4.2 V: at 5 V it gives −3,651; at 0 V, −4,352.9; about 1,800 both around 3.6 V and around 1.52 V (the parabola takes that value twice) |
+| Solenoid valve | pin D2 as output, **never set HIGH or LOW**: the flowchart's "level < 80 % → open" rule is not coded |
 
-## Lecture côté Processing (`interface_bassin.pde`)
+## Reading on the Processing side (`interface_bassin.pde`)
 
-| Étape | Code | Remarque |
+| Step | Code | Note |
 |---|---|---|
-| Port | `new Serial(this, Serial.list()[2], 9600)` | 3ᵉ port de la liste, écrit en dur |
-| Découpage | `bufferUntil('\n')`, puis `readStringUntil('\n')`, `trim()`, `split(…, ',')` et `float()` | — |
-| Affectation | `if (values.length > 0) { v1 = values[0]; v2 = values[1]; v3 = values[2]; }` | Ne vérifie pas qu'il y a 3 valeurs. Une trame incomplète provoque une erreur ou décale les valeurs |
-| Affichage (cuve 1) | `v1` → « Température », `v2` → « Taux de remplissage », `v3` → « Turbidité » (3 décimales) | Cuves 2 à 4 : libellés seulement |
-| Alertes | aucune dans l'interface connectée (cuves toujours vertes) | La maquette statique montre la cuve 4 en rouge |
+| Port | `new Serial(this, Serial.list()[2], 9600)` | 3rd port in the list, hard-coded |
+| Splitting | `bufferUntil('\n')`, then `readStringUntil('\n')`, `trim()`, `split(…, ',')` and `float()` | — |
+| Assignment | `if (values.length > 0) { v1 = values[0]; v2 = values[1]; v3 = values[2]; }` | Does not check that there are 3 values. An incomplete frame causes an error or shifts the values |
+| Display (tank 1) | `v1` → "Temperature", `v2` → "Fill level", `v3` → "Turbidity" (3 decimals) | Tanks 2 to 4: labels only |
+| Alerts | none in the connected dashboard (tanks always green) | The static mock-up shows tank 4 in red |
 
-### Photo de l'écran pendant un test (`images/05-ecran-interface-test.jpg`)
-Valeurs affichées pour la cuve 1 : **Température 100,000**, **Turbidité 0,000**, **Remplissage 1783,440**. Explication exacte :
-- 100 = **remplissage** avec un écho ultrason nul (d = 0 → 100,00 %) ;
-- 1783,44 = **turbidité** pour `analogRead(A1) = 311` exactement (V = 1,5186 V, hors de la plage 2,5 à 4,2 V ; 310 → 1771,99 et 312 → 1794,84) ;
-- la trame est arrivée **sans son premier champ** : `100.00,1783.44`. On obtient `v1 = 100` et `v2 = 1783.44`, puis `values[2]` lève une exception (ArrayIndexOutOfBounds), donc `v3` reste à 0.
+### Screen photo during a test (`images/05-ecran-interface-test.jpg`)
+Values shown for tank 1: **Temperature 100.000**, **Turbidity 0.000**, **Fill 1783.440**. Exact explanation:
+- 100 = **fill level** with a zero ultrasonic echo (d = 0 → 100.00 %);
+- 1783.44 = **turbidity** for exactly `analogRead(A1) = 311` (V = 1.5186 V, outside the 2.5 to 4.2 V range; 310 → 1771.99 and 312 → 1794.84);
+- the frame arrived **without its first field**: `100.00,1783.44`. This gives `v1 = 100` and `v2 = 1783.44`, then `values[2]` throws an exception (ArrayIndexOutOfBounds), so `v3` stays at 0.
 
-La démo web reproduit cet écran à l'identique.
+The web demo reproduces this screen identically.
 
-## Seuils du besoin (pour une version corrigée)
+## Requirement thresholds (for a corrected version)
 
-| Grandeur | Seuil |
+| Quantity | Threshold |
 |---|---|
-| Température idéale | 12 à 17 °C |
+| Ideal temperature | 12 to 17 °C |
 | Stress | ≥ 20 °C |
-| Mortalité | ≈ 24 °C |
-| Eau très froide supportée | jusqu'à 3 °C |
-| Remplissage | ouvrir l'électrovanne sous 80 % |
+| Mortality | ≈ 24 °C |
+| Very cold water tolerated | down to 3 °C |
+| Fill level | open the solenoid valve below 80 % |
